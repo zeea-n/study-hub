@@ -34,7 +34,44 @@ function getCurrentMonthKey() {
 
 function getPlanPaletteItem(colorHex) {
   const low = String(colorHex || '').toLowerCase();
-  return PLAN_PALETTE.find(p => p.swatch.toLowerCase() === low || p.bg.toLowerCase() === low) || PLAN_PALETTE[0];
+  return PLAN_PALETTE.find(p => p.swatch.toLowerCase() === low || p.bg.toLowerCase() === low) || PLAN_PALETTE[4];
+}
+
+function normalizePlanDateInput(raw, fallbackMonthKey) {
+  const s = String(raw || '').trim();
+  if (!s) return { valid: true, value: '' };
+  const digits = s.replace(/\D/g, '');
+  let y, m, d;
+  if (digits.length === 8) {
+    y = Number(digits.slice(0, 4));
+    m = Number(digits.slice(4, 6));
+    d = Number(digits.slice(6, 8));
+  } else if (digits.length === 6) {
+    y = 2000 + Number(digits.slice(0, 2));
+    m = Number(digits.slice(2, 4));
+    d = Number(digits.slice(4, 6));
+  } else if (digits.length === 4) {
+    y = Number(String(fallbackMonthKey || '2027-01').slice(0, 4)) || 2027;
+    m = Number(digits.slice(0, 2));
+    d = Number(digits.slice(2, 4));
+  } else {
+    return { valid: false, value: '', error: '날짜는 20270301, 270301 또는 0301 형식으로 입력해주세요.' };
+  }
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) {
+    return { valid: false, value: '', error: '존재하지 않는 날짜입니다: ' + s };
+  }
+  return {
+    valid: true,
+    value: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+  };
+}
+
+function formatPlanDateFieldOnBlur(inp) {
+  if (!inp) return;
+  const mk = (document.getElementById('fPlanMonth') && document.getElementById('fPlanMonth').value) || getCurrentMonthKey();
+  const res = normalizePlanDateInput(inp.value, mk);
+  if (res.valid) inp.value = res.value;
 }
 
 function fmtPlanDateMeta(p) {
@@ -94,7 +131,7 @@ function buildMiniCalCard(mo, nowKey, tStr) {
   mItems.forEach(p => {
     if (p.startDate && p.startDate.slice(0, 7) === mo.key) {
       const day = Number(p.startDate.slice(8, 10));
-      if (day) datedMap[day] = p;
+      if (day && !datedMap[day]) datedMap[day] = p;
     }
   });
   let cells = '';
@@ -104,7 +141,12 @@ function buildMiniCalCard(mo, nowKey, tStr) {
     const isToday = dk === tStr;
     const hit = datedMap[d];
     const cls = isToday ? 'today' : (hit ? 'has-span' : '');
-    cells += `<span class="mc-day tnum ${cls}" title="${hit ? esc(hit.text) : ''}">${d}</span>`;
+    let styleAttr = '';
+    if (!isToday && hit) {
+      const pal = getPlanPaletteItem(hit.color);
+      styleAttr = `style="background:${pal.bg};color:${pal.fg}"`;
+    }
+    cells += `<span class="mc-day tnum ${cls}" ${styleAttr} title="${hit ? esc(hit.text) : ''}">${d}</span>`;
   }
   const previewItems = mItems.filter(p => !p.sub);
   return `
@@ -117,7 +159,10 @@ function buildMiniCalCard(mo, nowKey, tStr) {
       <div class="mc-days">${cells}</div>
       ${previewItems.length ? `
         <div class="mc-tags">
-          ${previewItems.slice(0, 3).map(it => `<div class="mc-tag">${it.startDate ? it.startDate.slice(8, 10) + '일 ' : ''}${esc(it.text)}</div>`).join('')}
+          ${previewItems.slice(0, 3).map(it => {
+            const pal = getPlanPaletteItem(it.color);
+            return `<div class="mc-tag" style="background:${pal.bg};color:${pal.fg}">${it.startDate ? it.startDate.slice(8, 10) + '일 ' : ''}${esc(it.text)}</div>`;
+          }).join('')}
         </div>
       ` : ''}
     </div>
@@ -339,7 +384,7 @@ function assignInboxToMonth(id, monthKey) {
   const [it] = STATE.data.inbox.splice(idx, 1);
   STATE.data.plans.push({
     id: uid('pl'), month: monthKey, startDate: '', endDate: '',
-    text: it.text, memo: it.memo || '', color: '#7D97B8', sub: false, done: !!it.done,
+    text: it.text, memo: it.memo || '', color: '#8C909C', sub: false, done: !!it.done,
     sortOrder: STATE.data.plans.length + 1
   });
   markHubDirty(); renderAll();
@@ -354,7 +399,7 @@ function selectHubPlanColor(hex, btnEl) {
 function openPlanModal(id, defaultMonth) {
   const item = id
     ? STATE.data.plans.find(p => p.id === id)
-    : { month: defaultMonth || getCurrentMonthKey(), text: '', memo: '', startDate: '', endDate: '', color: '#7D97B8', sub: false };
+    : { month: defaultMonth || getCurrentMonthKey(), text: '', memo: '', startDate: '', endDate: '', color: '#8C909C', sub: false };
   if (!item) return;
   const curSwatch = getPlanPaletteItem(item.color).swatch;
 
@@ -374,11 +419,11 @@ function openPlanModal(id, defaultMonth) {
       </select>
     </div>
     <div class="form-group">
-      <label class="form-label">세부 기간 (선택 · 시작~종료 입력 시 상단 타임라인 막대 표시)</label>
+      <label class="form-label">세부 기간 (숫자 입력 · 예: 270301 또는 0301)</label>
       <div class="date-range-bar">
-        <input id="fPlanStart" type="date" class="tnum" value="${esc(item.startDate || '')}" />
+        <input id="fPlanStart" type="text" inputmode="numeric" maxlength="10" class="tnum" value="${esc(item.startDate || '')}" placeholder="시작일 (270301)" onblur="formatPlanDateFieldOnBlur(this)" />
         <span>~</span>
-        <input id="fPlanEnd" type="date" class="tnum" value="${esc(item.endDate || '')}" />
+        <input id="fPlanEnd" type="text" inputmode="numeric" maxlength="10" class="tnum" value="${esc(item.endDate || '')}" placeholder="종료일 (선택)" onblur="formatPlanDateFieldOnBlur(this)" />
         <button type="button" class="date-range-clear" onclick="document.getElementById('fPlanStart').value='';document.getElementById('fPlanEnd').value='';">✕</button>
       </div>
     </div>
@@ -408,13 +453,18 @@ function saveHubPlan(id) {
   const text = document.getElementById('fPlanText').value.trim();
   if (!text) return showToast('계획 제목을 입력해주세요.');
   const month = document.getElementById('fPlanMonth').value;
-  let startDate = document.getElementById('fPlanStart').value;
-  let endDate = document.getElementById('fPlanEnd').value;
+  const sRes = normalizePlanDateInput(document.getElementById('fPlanStart').value, month);
+  if (!sRes.valid) return showToast(sRes.error);
+  const eRes = normalizePlanDateInput(document.getElementById('fPlanEnd').value, month);
+  if (!eRes.valid) return showToast(eRes.error);
+
+  let startDate = sRes.value;
+  let endDate = eRes.value;
   if (startDate && endDate && endDate < startDate) { const tmp = startDate; startDate = endDate; endDate = tmp; }
   if (!startDate && endDate) { startDate = endDate; endDate = ''; }
   const sub = document.getElementById('fPlanSub').checked;
   const memo = document.getElementById('fPlanMemo').value.trim();
-  const color = document.getElementById('fPlanColor').value || '#7D97B8';
+  const color = document.getElementById('fPlanColor').value || '#8C909C';
 
   if (id) {
     const p = STATE.data.plans.find(x => x.id === id);

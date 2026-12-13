@@ -378,14 +378,16 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
   margin-top: 14px;
 }
 .date-range-bar { display: flex; align-items: center; gap: 5px; }
-.date-range-bar input[type="date"] {
+.date-range-bar input {
   flex: 1; min-width: 0;
   border: 1px solid var(--border);
   background: var(--bg-subtle);
   border-radius: 4px;
-  padding: 5px 7px;
-  font-size: 12px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+  outline: none;
 }
+.date-range-bar input:focus { border-color: var(--ink-muted); background: var(--bg); }
 .date-range-clear {
   border: 1px solid var(--border);
   background: var(--bg-hover);
@@ -736,15 +738,16 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
   gap: 6px;
   padding: 4px 4px;
   border-radius: 4px;
-  font-size: 12.5px;
+  font-size: 13.5px;
+  color: var(--ink);
 }
 .p-row:hover { background: var(--bg-hover); }
 .p-row.is-sub {
   margin-left: 16px;
   padding-left: 8px;
   border-left: 1px solid var(--border);
-  font-size: 12px;
-  color: var(--ink-secondary);
+  font-size: 13px;
+  color: var(--ink);
   border-radius: 0 4px 4px 0;
 }
 .p-swatch {
@@ -846,7 +849,8 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
   gap: 6px;
   padding: 6px 2px;
   border-bottom: 1px solid var(--border-light);
-  font-size: 12.5px;
+  font-size: 13.5px;
+  color: var(--ink);
 }
 .month-select {
   height: 22px;
@@ -1449,4 +1453,51 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
   .quiz-card { padding: 14px 12px; }
   .quiz-term-main { font-size: 20px; }
   .quiz-kbd-hint { display: none; }
+}
+
+/* ==================== Desktop Typography Boost (>= 769px) ==================== */
+@media (min-width: 769px) {
+  html, body { font-size: 15px; }
+  .hub-brand-title { font-size: 15.5px; }
+  .hub-dday-tag { font-size: 12px; }
+  .hub-nav-btn { font-size: 13px; height: 26px; padding: 0 14px; }
+  .hub-sync-tag { font-size: 11.5px; }
+
+  .app-h1 { font-size: 15px; }
+  .ghost-btn, .primary-btn { height: 28px; font-size: 12px; padding: 0 10px; }
+  .btn { font-size: 13px; }
+  .btn-sm { font-size: 12.5px; height: 28px; }
+  .chip { font-size: 12.5px; padding: 4px 10px; }
+  .seg-btn { font-size: 13px; padding: 6px 14px; }
+  .quiz-select { height: 28px; font-size: 12.5px; }
+
+  .tl-m-btn { font-size: 11.5px; }
+  .tl-bar { height: 22px; line-height: 22px; font-size: 11.5px; }
+  .col-title { font-size: 13px; }
+  .mb-label { font-size: 13.5px; }
+  .p-row, .inbox-row { font-size: 14.5px; }
+  .p-row.is-sub { font-size: 14px; }
+  .p-memo { font-size: 12.5px; }
+  .p-meta { font-size: 11.5px; }
+  .quick-inp { height: 30px; font-size: 13px; }
+  .month-select { height: 24px; font-size: 11.5px; }
+
+  .mc-m { font-size: 12.5px; }
+  .mc-day { font-size: 11px; line-height: 18px; height: 18px; width: 18px; }
+  .mc-tag { font-size: 10.5px; }
+
+  .lap-table { font-size: 13px; }
+  .st-mlabel { font-size: 16px; }
+  .st-day-num { font-size: 12px; }
+  .st-day-total { font-size: 11px; }
+  .st-pill { height: 18px; font-size: 10.5px; }
+  .st-ev-title { font-size: 13.5px; }
+
+  .quiz-inline-stats { font-size: 12.5px; }
+  .quiz-term-main { font-size: 25px; }
+  .quiz-prompt-box { font-size: 14.5px; }
+  .quiz-choice { font-size: 14px; }
+  .quiz-reveal-box { font-size: 14px; }
+  .ref-head { font-size: 14px; }
+  .ref-body { font-size: 13.5px; }
 }
