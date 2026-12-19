@@ -746,7 +746,7 @@ function copyTimerForExcel(timerId, mode) {
       const total = reading && group.every(v=>v!==undefined) ? group.reduce((sum,v)=>sum+v,reading) : '';
       return [byQ[i+1]??'',reading,total].join('\t');
     });
-    label = laps[0].examYear+'학년도 · 시간 입력 시트 1번 행 E열에 붙여넣으세요';
+    label = laps[0].examYear+'학년도 1번 행 · 1회 E열 / 2회 H열 / 3회 K열 / 4회 N열';
   } else if (mode === 'set3') {
     const numSets = totalQ === 35 ? 11 : Math.ceil(totalQ / 3);
     for (let s = 0; s < numSets; s++) {
