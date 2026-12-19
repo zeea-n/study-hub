@@ -1,4 +1,4 @@
-const CACHE_NAME = 'study-hub-pwa-v4';
+const CACHE_NAME = 'study-hub-pwa-v5-leet';
 const APP_SHELL = [
   './',
   './index.html',

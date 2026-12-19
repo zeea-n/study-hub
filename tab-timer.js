@@ -84,12 +84,20 @@ function viewTimerLive() {
       <button type="button" class="chip tp-btn ${isPreset('추리논증', 35, 110) ? 'active' : ''}" onclick="applyTimerPreset('추리논증',35,110,'~2018')" ${isActive ? 'disabled' : ''}><span class="preset-full">추리논증 (35문항·110분)</span><span class="preset-short">추리 35·110분</span></button>
     </div>
 
+    ${!isActive ? `
+      <label style="display:flex;align-items:center;gap:10px;margin:10px 0;font-size:14px;font-weight:700">
+        언어이해
+        <select class="input" style="flex:1" onchange="chooseLeetYear(this.value)">
+          <option value="">학년도 선택 시 독해 자동 전환</option>
+          ${Object.keys(LEET_PASSAGES).sort((a,b)=>parseInt(b)-parseInt(a)).map(y=>`<option value="${y}" ${LIVE_TIMER.examYear===y?'selected':''}>${y}학년도 (${LEET_PASSAGES[y].length}문항)</option>`).join('')}
+        </select>
+      </label>` : ''}
     <div class="timer-layout">
       <div>
         <div class="timer-face">
           <div class="timer-q-badge">
             <span class="pill ${LIVE_TIMER.subject === '추리논증' ? 'pill-lav' : 'pill-blue'}">${esc(LIVE_TIMER.subject)}</span>
-            <span class="pill">${eraBadge}</span>
+            <span class="pill">${LIVE_TIMER.examYear || eraBadge}</span>
             <span class="tnum">${LIVE_TIMER.currentQ}번 문항 · ${LIVE_TIMER.laps.length + 1}번째</span>
             ${LIVE_TIMER.running && !LIVE_TIMER.paused ? `<span class="wake-badge"><span class="wake-dot"></span>화면유지</span>` : ''}
           </div>
@@ -102,7 +110,7 @@ function viewTimerLive() {
               <span class="timer-info-val" id="tRemainClock" style="color:${remainSec < 0 ? 'var(--rose-text)' : 'var(--text)'}">${remainSec < 0 ? '-' : ''}${fmtHMS(Math.abs(remainSec))}</span>
             </div>
             <div class="timer-info-box lap-box ${lapTone}" id="tLapBox">
-              <span class="timer-info-lbl">현재 문항</span>
+              <span class="timer-info-lbl">${needsReading() ? curPassage+"지문 독해" : "현재 문항"}</span>
               <span class="timer-info-val" id="tLapClock">${fmtMMSS(curLapSec)}</span>
             </div>
           </div>
@@ -112,8 +120,8 @@ function viewTimerLive() {
           ` : LIVE_TIMER.paused ? `
             <button type="button" class="timer-cta paused" onclick="timerResume()">이어서 풀기</button>
           ` : `
-            <button type="button" class="timer-cta lap" onclick="timerRecordLap()">${LIVE_TIMER.currentQ}번 완료 · 다음(${nextQ}번)으로</button>
-            ${LIVE_TIMER.subject === '언어이해' ? `
+            <button type="button" class="timer-cta lap" onclick="leetNext()" style="touch-action:manipulation">${needsReading() ? curPassage+'지문 독해 완료 · '+LIVE_TIMER.currentQ+'번 시작' : LIVE_TIMER.currentQ+'번 완료 · '+(LIVE_TIMER.examYear && doneSet.size===LIVE_TIMER.totalQuestions-1 && !doneSet.has(LIVE_TIMER.currentQ) ? '저장' : '다음('+nextQ+'번)으로')}</button>
+            ${LIVE_TIMER.examYear ? `<div style="text-align:center;font-size:13px;padding:7px;color:var(--text-sub)">${curPassage ? curPassage+'지문' : '독립 문항'} · 버튼 또는 스페이스바로 기록</div>` : LIVE_TIMER.subject === '언어이해' ? `
               <button type="button" class="btn btn-sm timer-reading-btn" onclick="timerRecordReading()">
                 📖 ${curPassage}지문 독해 완료 (독해시간 분리 기록)
               </button>
@@ -179,7 +187,8 @@ function viewTimerHistory() {
   let laps = [];
   try { laps = JSON.parse(cur.lapsJson || '[]'); } catch (e) {}
 
-  const avgSec = laps.length ? Math.round(laps.reduce((a, b) => a + b.durSec, 0) / laps.length) : 0;
+  const attempts = laps.filter(l => !l.reading);
+  const avgSec = attempts.length ? Math.round(attempts.reduce((sum,l)=>sum+l.durSec,0) / new Set(attempts.map(l=>l.qNum)).size) : 0;
   const targetPerQ = Math.round((cur.limitMinutes * 60) / Math.max(1, cur.totalQuestions));
   const slowest = [...laps].filter(x => !x.reading).sort((a, b) => b.durSec - a.durSec).slice(0, 3);
 
@@ -243,7 +252,7 @@ function viewTimerHistory() {
         </div>
         <div class="timer-sort-row">
           <button type="button" class="btn btn-sm" onclick="copyTimerForExcel('${cur.id}','qnum')">번호순 시간 복사</button>
-          ${cur.subject === '언어이해' ? `<button type="button" class="btn btn-sm" style="background:var(--sage-bg);color:var(--sage-text);border-color:#c6dfce" onclick="copyTimerForExcel('${cur.id}','set3')">독해+세트시간 복사</button>` : ''}
+          ${cur.subject === '언어이해' ? `<button type="button" class="btn btn-sm" style="background:var(--sage-bg);color:var(--sage-text);border-color:#c6dfce" onclick="copyTimerForExcel('${cur.id}','set3')">${laps[0]?.examYear ? "분석용 3열 복사" : "독해+세트시간 복사"}</button>` : ''}
           <button type="button" class="chip ${STATE.timerSort === 'order' ? 'active' : ''}" onclick="STATE.timerSort='order';renderAll()">풀이 순</button>
           <button type="button" class="chip ${STATE.timerSort === 'qnum' ? 'active' : ''}" onclick="STATE.timerSort='qnum';renderAll()">번호 순</button>
           <button type="button" class="chip ${STATE.timerSort === 'desc' ? 'active' : ''}" onclick="STATE.timerSort='desc';renderAll()">시간 긴 순</button>
@@ -470,15 +479,42 @@ function startTick() {
   }, 250);
 }
 
+const LEET_PASSAGES = {"2027": [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10], "2026": [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10], "2025": [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10], "2024": [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10], "2023": [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10], "2022": [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10], "2021": [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10], "2020": [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10], "2019": [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10], "2018": [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 11, 11, 11], "2017": [1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11], "2016": [1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 10, 11, 11, 11], "2015": [1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11], "2014": [1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 11, 11, 11], "2013": [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 10, 10, 10, 11, 11, 11], "2012": [0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11], "2011": [0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11], "2010": [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11], "2009": [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12], "2009예비": [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12]};
+function chooseLeetYear(year) {
+  if (LIVE_TIMER.running || LIVE_TIMER.paused) return;
+  if (!year) { LIVE_TIMER.examYear = ''; saveLiveTimer(); renderAll(); return; }
+  const count = LEET_PASSAGES[year].length;
+  applyTimerPreset('언어이해',count, count===40 ? 90 : count===35 ? 80 : 70, count===30?'2019~':'~2018', undefined, year);
+}
+function needsReading(){
+  const t = LIVE_TIMER, p = LEET_PASSAGES[t.examYear]?.[t.currentQ-1];
+  return !!p && !t.laps.some(l=>l.reading && l.passageNum===p);
+}
+function allQuestionsDone(){
+  return new Set(LIVE_TIMER.laps.filter(l=>!l.skipped&&!l.reading).map(l=>l.qNum)).size===LIVE_TIMER.totalQuestions;
+}
+function leetNext(){
+  if (!LIVE_TIMER.running || LIVE_TIMER.paused) return;
+  if (needsReading()) return timerRecordReading();
+  timerRecordLap();
+  if (LIVE_TIMER.examYear && allQuestionsDone()) openTimerSaveModal();
+}
+document.addEventListener('keydown', e=>{
+  if (e.code!=='Space'||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('input,textarea,select,[contenteditable=true]')) return;
+  if (!LIVE_TIMER.examYear || !LIVE_TIMER.running || LIVE_TIMER.paused || STATE.tab!=='timer' || STATE.timerSub!=='live' || !document.querySelector('.timer-cta.lap')) return;
+  e.preventDefault();
+  if (!e.repeat) leetNext();
+});
 function getPassageNum(qNum, totalQ) {
+  if (LEET_PASSAGES[LIVE_TIMER.examYear]) return LEET_PASSAGES[LIVE_TIMER.examYear][qNum-1];
   const q = Math.max(1, Number(qNum) || 1);
   if (Number(totalQ) === 35) return Math.min(11, Math.ceil(q / 3));
   return Math.ceil(q / 3);
 }
 
-function applyTimerPreset(subject, q, mins, era, customStartMin) {
+function applyTimerPreset(subject, q, mins, era, customStartMin, examYear = "") {
   if (LIVE_TIMER.running || LIVE_TIMER.paused) return;
-  LIVE_TIMER.subject = subject;
+  LIVE_TIMER.examYear = examYear; LIVE_TIMER.subject = subject;
   LIVE_TIMER.era = era || '2019~';
   LIVE_TIMER.totalQuestions = q;
   LIVE_TIMER.limitMinutes = mins;
@@ -539,6 +575,7 @@ function timerRecordLap(nextTargetQ) {
 }
 
 function timerSkipQuestion() {
+  if (needsReading()) return showToast('독해를 먼저 완료한 뒤 문항을 보류하세요.');
   if (!LIVE_TIMER.running || LIVE_TIMER.paused) return;
   const nowMs = getElapsedMs();
   const durSec = Math.max(1, Math.round((nowMs - LIVE_TIMER.lapStartMs) / 1000));
@@ -553,7 +590,9 @@ function timerSkipQuestion() {
 
 function jumpToQuestion(qNum) {
   if (qNum === LIVE_TIMER.currentQ) return;
-  if (LIVE_TIMER.running && !LIVE_TIMER.paused) timerRecordLap(qNum);
+  if (LIVE_TIMER.running && !LIVE_TIMER.paused && needsReading()) {
+    timerRecordReading(); LIVE_TIMER.currentQ=qNum; saveLiveTimer(); renderAll(); showToast(qNum+'번으로 이동했습니다.');
+  } else if (LIVE_TIMER.running && !LIVE_TIMER.paused) timerRecordLap(qNum);
   else { LIVE_TIMER.currentQ = qNum; saveLiveTimer(); renderAll(); }
 }
 
@@ -607,10 +646,10 @@ function openTimerSaveModal() {
   if (LIVE_TIMER.running && !LIVE_TIMER.paused) timerPause();
   openModal(`
     <div class="modal-head"><h3 class="modal-title">타이머 기록 저장</h3><button type="button" class="btn btn-sm" onclick="closeModal()">취소</button></div>
-    <div class="form-group"><label class="form-label">회차 / 모의고사 이름</label><input id="fExamName" class="input" value="YY-N회독" placeholder="예: 26-1회독, 25-2회독"/></div>
+    <div class="form-group"><label class="form-label">회차 / 모의고사 이름</label><input id="fExamName" class="input" value="${LIVE_TIMER.examYear ? LIVE_TIMER.examYear+'학년도 1회독' : 'YY-N회독'}" placeholder="예: 26-1회독, 25-2회독"/></div>
     <div class="form-group"><label class="form-label">복기 메모 (선택)</label><textarea id="fExamMemo" class="textarea" rows="3" placeholder="시간 배분 총평, 어려웠던 지문 번호 등"></textarea></div>
     <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-sub);margin-top:8px">
-      <input type="checkbox" id="fIncludeCur" checked/> 현재 진행 중이던 ${LIVE_TIMER.currentQ}번 문항도 마지막 기록에 포함
+      <input type="checkbox" id="fIncludeCur" ${allQuestionsDone()?'disabled':'checked'}/> ${allQuestionsDone()?'모든 문항 기록 완료':(needsReading()?'현재 독해':LIVE_TIMER.currentQ+'번 풀이')+' 시간 포함'}
     </label>
     <div class="modal-actions"><button type="button" class="btn btn-primary" onclick="confirmSaveTimer()">저장하고 복기 보기</button></div>
   `);
@@ -623,7 +662,7 @@ function confirmSaveTimer() {
   const nowMs = getElapsedMs();
   const laps = [...LIVE_TIMER.laps];
   if (incCur && nowMs - LIVE_TIMER.lapStartMs >= 1000) {
-    laps.push({ order: laps.length + 1, qNum: LIVE_TIMER.currentQ, durSec: Math.max(1, Math.round((nowMs - LIVE_TIMER.lapStartMs) / 1000)), cumSec: Math.max(1, Math.round(nowMs / 1000)), tag: '' });
+    laps.push({ order: laps.length + 1, ...(needsReading()?{reading:true,passageNum:getPassageNum(LIVE_TIMER.currentQ,LIVE_TIMER.totalQuestions)}:{}), qNum: LIVE_TIMER.currentQ, durSec: Math.max(1, Math.round((nowMs - LIVE_TIMER.lapStartMs) / 1000)), cumSec: Math.max(1, Math.round(nowMs / 1000)), tag: '' });
   }
   const rec = {
     id: uid('tm'),
@@ -633,7 +672,7 @@ function confirmSaveTimer() {
     totalQuestions: LIVE_TIMER.totalQuestions,
     limitMinutes: LIVE_TIMER.limitMinutes,
     elapsedSec: Math.round(nowMs / 1000),
-    lapsJson: JSON.stringify(laps),
+    lapsJson: JSON.stringify(LIVE_TIMER.examYear ? laps.map(l=>({...l,examYear:LIVE_TIMER.examYear})) : laps),
     memo
   };
   STATE.data.timers.unshift(rec);
@@ -698,7 +737,17 @@ function copyTimerForExcel(timerId, mode) {
     }
   });
   let lines = [], label = '';
-  if (mode === 'set3') {
+  const map = LEET_PASSAGES[laps[0]?.examYear];
+  if (mode === 'set3' && map && map.length === totalQ) {
+    lines = map.map((p,i)=>{
+      const first = p && map.indexOf(p)===i;
+      const reading = first ? (readByP[p]||'') : '';
+      const group = first ? map.flatMap((v,j)=>v===p?[byQ[j+1]]:[]) : [];
+      const total = reading && group.every(v=>v!==undefined) ? group.reduce((sum,v)=>sum+v,reading) : '';
+      return [byQ[i+1]??'',reading,total].join('\t');
+    });
+    label = laps[0].examYear+'학년도 · 시간 입력 시트 1번 행 E열에 붙여넣으세요';
+  } else if (mode === 'set3') {
     const numSets = totalQ === 35 ? 11 : Math.ceil(totalQ / 3);
     for (let s = 0; s < numSets; s++) {
       const pno = s + 1;
@@ -732,3 +781,4 @@ function deleteTimerRecord(id) {
   markHubDirty(); renderAll();
   showToast('타이머 기록을 삭제했습니다.');
 }
+
